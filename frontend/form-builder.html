@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Form Builder - Emp System</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+    <div id="navbar-placeholder"></div>
+    <div class="container mt-4">
+        <h2>Form Builder</h2>
+        <div class="row">
+            <!-- Create Form Section -->
+            <div class="col-md-4">
+                <div class="card mb-4 shadow-sm">
+                    <div class="card-header bg-dark text-white">
+                        <h5 class="mb-0">Create New Form</h5>
+                    </div>
+                    <div class="card-body">
+                        <form id="create-form">
+                            <div class="mb-3">
+                                <label for="form-name" class="form-label">Form Name</label>
+                                <input type="text" class="form-control" id="form-name" required>
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-sm">Create Form</button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Existing Forms List -->
+                <div class="card shadow-sm">
+                    <div class="card-header bg-secondary text-white">
+                        <h5 class="mb-0">Existing Forms</h5>
+                    </div>
+                    <ul class="list-group list-group-flush" id="forms-list">
+                        <!-- Forms will be loaded here -->
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Add Fields Section -->
+            <div class="col-md-8">
+                <div class="card shadow-sm" id="fields-section" style="display: none;">
+                    <div class="card-header bg-info text-white">
+                        <h5 class="mb-0">Add Fields to: <span id="current-form-name"></span></h5>
+                    </div>
+                    <div class="card-body">
+                        <form id="add-field-form" class="row g-3">
+                            <div class="col-md-5">
+                                <label for="field-label" class="form-label">Field Label</label>
+                                <input type="text" class="form-control" id="field-label" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="field-type" class="form-label">Field Type</label>
+                                <select class="form-select" id="field-type">
+                                    <option value="text">Text</option>
+                                    <option value="number">Number</option>
+                                    <option value="date">Date</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label for="field-order" class="form-label">Order</label>
+                                <input type="number" class="form-control" id="field-order" value="1">
+                            </div>
+                            <div class="col-12">
+                                <button type="submit" class="btn btn-success btn-sm">Add Field</button>
+                            </div>
+                        </form>
+
+                        <hr>
+                        <h6>Fields Preview:</h6>
+                        <table class="table table-sm">
+                            <thead>
+                                <tr>
+                                    <th>Label</th>
+                                    <th>Type</th>
+                                    <th>Order</th>
+                                </tr>
+                            </thead>
+                            <tbody id="fields-table-body">
+                                <!-- Fields will be loaded here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div id="no-form-selected" class="alert alert-warning">
+                    Please select or create a form to add fields.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="base.js"></script>
+    <script>
+        checkAuth();
+        let selectedFormId = null;
+
+        async function loadForms() {
+            try {
+                const response = await fetch(`${BASE_URL}forms/forms/`, { headers: getHeaders() });
+                if (response.ok) {
+                    const forms = await response.json();
+                    const list = document.getElementById('forms-list');
+                    list.innerHTML = '';
+                    forms.forEach(form => {
+                        const li = document.createElement('li');
+                        li.className = 'list-group-item list-group-item-action d-flex justify-content-between align-items-center';
+                        li.style.cursor = 'pointer';
+                        li.innerHTML = `<span>${form.name}</span>`;
+                        li.onclick = () => selectForm(form.id, form.name);
+                        list.appendChild(li);
+                    });
+                }
+            } catch (err) { console.error(err); }
+        }
+
+        async function selectForm(id, name) {
+            selectedFormId = id;
+            document.getElementById('current-form-name').innerText = name;
+            document.getElementById('fields-section').style.display = 'block';
+            document.getElementById('no-form-selected').style.display = 'none';
+            loadFields(id);
+        }
+
+        async function loadFields(formId) {
+            try {
+                const response = await fetch(`${BASE_URL}forms/fields/?form=${formId}`, { headers: getHeaders() });
+                if (response.ok) {
+                    const fields = await response.json();
+                    const tbody = document.getElementById('fields-table-body');
+                    tbody.innerHTML = '';
+                    // Filter fields locally as DRF might not handle query params automatically without filter backends
+                    fields.filter(f => f.form == formId).forEach(field => {
+                        const tr = document.createElement('tr');
+                        tr.innerHTML = `<td>${field.label}</td><td>${field.field_type}</td><td>${field.order}</td>`;
+                        tbody.appendChild(tr);
+                    });
+                }
+            } catch (err) { console.error(err); }
+        }
+
+        document.getElementById('create-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const name = document.getElementById('form-name').value;
+            try {
+                const response = await fetch(`${BASE_URL}forms/forms/`, {
+                    method: 'POST',
+                    headers: getHeaders(),
+                    body: JSON.stringify({ name })
+                });
+                if (response.ok) {
+                    const form = await response.json();
+                    document.getElementById('form-name').value = '';
+                    loadForms();
+                    selectForm(form.id, form.name);
+                }
+            } catch (err) { alert(err.message); }
+        });
+
+        document.getElementById('add-field-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!selectedFormId) return;
+            const label = document.getElementById('field-label').value;
+            const field_type = document.getElementById('field-type').value;
+            const order = document.getElementById('field-order').value;
+
+            try {
+                const response = await fetch(`${BASE_URL}forms/fields/`, {
+                    method: 'POST',
+                    headers: getHeaders(),
+                    body: JSON.stringify({ form: selectedFormId, label, field_type, order })
+                });
+                if (response.ok) {
+                    document.getElementById('field-label').value = '';
+                    document.getElementById('field-order').value = parseInt(order) + 1;
+                    loadFields(selectedFormId);
+                }
+            } catch (err) { alert(err.message); }
+        });
+
+        loadForms();
+    </script>
+</body>
+</html>
